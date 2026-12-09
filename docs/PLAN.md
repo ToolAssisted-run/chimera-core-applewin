@@ -63,6 +63,10 @@ and `ContinueExecution()` do, with the 6502 as the only clock:
   where every written 64 KiB chunk lives in a guest-memory overlay - the
   chimera-core-dosbox-x hard disk design applied at the file API, which
   covers .dsk, .woz, .nib, .2mg and .hdv alike without touching upstream.
+  The overlay is kept by file name, not by handle: AppleWin closes an image
+  when its disk is swapped out and reopens it when the disk comes back, and
+  the disk must still hold the machine's writes (a game that saves to one
+  side, asks for the other, then loads: Prince of Persia's Ctrl-G/Ctrl-L).
 - Video is the NTSC renderer's own framebuffer (560x384 plus a border, a
   bottom-up DIB), cropped and flipped into BGRA. Audio is the speaker's
   ring buffer (upstream produces a sample every 23 cycles, 44369 Hz)

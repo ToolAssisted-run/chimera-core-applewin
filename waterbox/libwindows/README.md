@@ -17,7 +17,9 @@ written against. What is changed here is everything that touched the host:
 - `fileapi.cpp`: `CreateFile`/`ReadFile`/`WriteFile` over stdio with a sparse
   write overlay, so a disk image mounted read-only in the sandbox is still a
   writable disk to the machine and every write it takes is guest memory that a
-  savestate carries (the chimera-core-dosbox-x hard disk design).
+  savestate carries (the chimera-core-dosbox-x hard disk design). The overlay
+  belongs to the file's name, not to a handle, so a disk swapped out and back
+  in keeps what the machine wrote to it.
 - `joystickapi.cpp` (new): `joyGetPos`/`joyGetPosEx` report the chimera
   controller, which is what lets upstream's own `Joystick.cpp`, `FourPlay.cpp`
   and `SNESMAX.cpp` compile unmodified.

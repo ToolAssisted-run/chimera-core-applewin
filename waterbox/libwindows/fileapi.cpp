@@ -7,14 +7,17 @@
  * machine - a movie replays the disk as much as the RAM - so they cannot go to
  * the host and must be in a savestate.
  *
- * So a handle is the base file (read-only, never written) plus an overlay of
- * every 64 KiB chunk that has been written, in ordinary guest memory. A read
- * takes the overlay where there is one and the base elsewhere; a write
- * materialises the chunk from the base first. It is the chimera-core-dosbox-x
- * hard-disk design at the file API instead of the block device, which is what
- * makes it cover floppies, WOZ images and hard disks alike without touching
- * upstream. A file CREATED by the machine (a new blank disk) is an overlay
- * with no base.
+ * So a file is its base (read-only, never written) plus an overlay of every
+ * 64 KiB chunk that has been written, in ordinary guest memory. A read takes
+ * the overlay where there is one and the base elsewhere; a write materialises
+ * the chunk from the base first. The overlay belongs to the file's name, not
+ * to a handle: AppleWin closes an image when its disk is swapped out and opens
+ * it again when the disk comes back, and a disk keeps what was written to it
+ * (a game that saves to one side, asks for the other, then loads). It is the
+ * chimera-core-dosbox-x hard-disk design at the file API instead of the block
+ * device, which is what makes it cover floppies, WOZ images and hard disks
+ * alike without touching upstream. A file CREATED by the machine (a new blank
+ * disk) is an overlay with no base, kept by its handle.
  */
 #include "fileapi.h"
 
@@ -22,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <string>
 #include <vector>
 #include <algorithm>
 
@@ -29,12 +33,37 @@ namespace
 {
     constexpr uint64_t CHUNK = 64 * 1024;
 
+    // a file's writes: chunk index -> its bytes (a map rather than a hash so a
+    // savestate's heap layout does not depend on a seed), and its size
+    struct Overlay
+    {
+        std::map<uint64_t, std::vector<uint8_t>> chunks;
+        uint64_t size = 0;
+        bool sized = false;
+    };
+
+    // the mounted files' overlays, by name: they outlive the handle, as a
+    // disk's contents do when it is taken out of the drive and put back (a
+    // game that saves to one side, has the other inserted, then loads)
+    std::map<std::string, Overlay> &overlays()
+    {
+        static std::map<std::string, Overlay> m;
+        return m;
+    }
+
     struct FILE_HANDLE : public CHANDLE
     {
-        FILE_HANDLE(FILE *base, uint64_t size)
+        FILE_HANDLE(FILE *base, uint64_t baseSize, Overlay *shared)
             : f(base)
-            , size(size)
+            , ov(shared ? shared : &own)
+            , size(ov->size)
+            , overlay(ov->chunks)
         {
+            if (!ov->sized)
+            {
+                ov->size = baseSize;
+                ov->sized = true;
+            }
         }
         ~FILE_HANDLE() override
         {
@@ -45,11 +74,11 @@ namespace
         }
 
         FILE *f = nullptr;
-        uint64_t size = 0;
+        Overlay own; // a file the machine made
+        Overlay *ov;
+        uint64_t &size;
         uint64_t pos = 0;
-        // chunk index -> its bytes; a map rather than a hash so a savestate's
-        // heap layout does not depend on a seed
-        std::map<uint64_t, std::vector<uint8_t>> overlay;
+        std::map<uint64_t, std::vector<uint8_t>> &overlay;
 
         bool readBase(uint64_t offset, uint8_t *dst, size_t len)
         {
@@ -195,7 +224,7 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD, LPSECURITY_A
     if (dwCreationDisposition == CREATE_NEW || dwCreationDisposition == CREATE_ALWAYS)
     {
         /* a file the machine makes lives in the overlay alone */
-        return new FILE_HANDLE(nullptr, 0);
+        return new FILE_HANDLE(nullptr, 0, nullptr);
     }
     if (dwCreationDisposition != OPEN_EXISTING)
         return INVALID_HANDLE_VALUE;
@@ -208,7 +237,7 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD, LPSECURITY_A
     fseek(f, 0, SEEK_END);
     const long size = ftell(f);
     fseek(f, 0, SEEK_SET);
-    return new FILE_HANDLE(f, size < 0 ? 0 : (uint64_t)size);
+    return new FILE_HANDLE(f, size < 0 ? 0 : (uint64_t)size, &overlays()[lpFileName]);
 }
 
 DWORD GetFileAttributes(const char *filename)
