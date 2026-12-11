@@ -817,7 +817,12 @@ static void FillRegistry(void)
  * The machine.
  */
 static bool g_inited;
-static uint32_t g_videoOut[AW_VIDEO_WIDTH * AW_VIDEO_HEIGHT];
+/* The picture handed out is in no savestate (ECL_INVISIBLE), as the drawing
+ * switch is (wbx-entry.cpp): a Turbo seek runs frames without drawing them,
+ * and a state stored on the way must be the same bytes as one stored after
+ * the same frames drawn. Every frame drawn writes the whole picture again
+ * (DrainVideo) and nothing reads it back, so it is only output. */
+ECL_INVISIBLE static uint32_t g_videoOut[AW_VIDEO_WIDTH * AW_VIDEO_HEIGHT];
 static int16_t g_audioOut[AW_AUDIO_MAX_SAMPLES * 2];
 static int g_audioCount;
 static int g_speakerVolume = 60;

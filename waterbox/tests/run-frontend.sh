@@ -173,6 +173,23 @@ else
 	report "rom:settings" PASS "a project's model=apple2plus matches its native reference and is another machine than the //e"
 fi
 
+# --- a Turbo seek stores the states playing stores ---
+# A Turbo seek runs frames without drawing them and stores states on the way:
+# each must be the same bytes as a state stored after the same frames drawn
+# (the picture handed out and the drawing switch are in no state). The
+# empty-drives project's picture changes as the ROM starts.
+turbo_at="$((frames / 3)),$((frames * 2 / 3)),$frames"
+crun_fw=()
+for f in "${firmware_args[@]}"; do crun_fw+=(--firmware "${f#--firmware=}"); done
+"$crun" --project "$work/rom.chimeraProject" "$package" "${crun_fw[@]}" \
+	--check-turbo-states "$turbo_at" > "$work/turbo.log" 2>&1
+turbo_rc=$?
+if [ "$turbo_rc" = 0 ] && [ "$(grep -c ': the same' "$work/turbo.log")" = 3 ]; then
+	report "engine:turbo-states" PASS "states stored at frames $turbo_at of the empty-drives project are the same bytes drawn or not"
+else
+	report "engine:turbo-states" FAIL "$(grep -m1 ': differs' "$work/turbo.log" | cut -c14-) $(grep -m1 '^turbo-states   ' "$work/turbo.log" | cut -c16-) (see tests/work/turbo.log)"
+fi
+
 # --- the same two claims over a booted disk, opened as a bare image ---
 if [ "$have_disk" = 1 ]; then
 	if ! native_ram "base" "" disk; then

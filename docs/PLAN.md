@@ -149,6 +149,24 @@ and `ContinueExecution()` do, with the 6502 as the only clock:
   count, a different machine on purpose. Turbo here only skips handing the
   picture over; the machine digests stayed identical either way, but the
   second-half pictures did not until the renderer ran regardless.
+- **The picture handed out is in no state (2026-12-11).** Chimera's Turbo
+  seek runs frames without drawing them (`SetRenderingEnabled(0)`) and
+  stores states on the way. The drawing switch was already in no state, but
+  the picture handed out (`g_videoOut`) was in memory a state holds, so a
+  state stored on such a frame held the last picture drawn before the seek
+  while one stored on the same frame played normally held that frame's.
+  The machine was the same, but the states were not the same bytes, and
+  TAStudio's state history check reported them as bad. Every frame drawn
+  writes the whole picture again from the NTSC renderer's buffer (which
+  stays in the state and is drawn every frame) and nothing reads it back,
+  so `g_videoOut` is now `ECL_INVISIBLE` too. A state of the empty-drives
+  //e at frame 250 went from 2,400,960 to 1,540,806 bytes. The owner
+  decided that every core's test script runs Chimera's check for this
+  (user-decided, 2026-12-10): `run-frontend.sh`'s `engine:turbo-states`
+  compares the states at frames 100, 200 and 300 of the empty-drives
+  project stored drawn and not drawn (`chimera-run --check-turbo-states`,
+  about a second). Before the change it named `g_videoOut`; with the
+  change undone on purpose it failed again, naming it.
 - **Two rand()s.** glibc's and musl's differ; AppleWin draws Disk II
   read noise and formatted-track bits from `rand()`. One generator,
   defined by the driver and macro-pinned in `libwindows/wincompat.h`
